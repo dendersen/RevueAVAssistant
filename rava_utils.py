@@ -35,39 +35,58 @@ def remove_consecutive_blanks(l:list[str]) -> list[str]:
 
     return res
 
-def load_config_colors(path: str) -> dict[str, str]:
+def load_config_colors(name:str | None,path: str) -> dict[str, str]:
+    if name is None:
+        return {}
     with open(path) as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
-    return config.get("texColors", {})
+    return config.get(name, {})
 
 class Formatter:
-    MULTI_LINE_REGEX = r"\{[^}{]+\}"
-    MULTI_LINE_PART_REGEX = r"\{[^}{\n]+\}"
-    SINGLE_LINE_REGEX = r"{[^}{\n]+}"
-    def __init__(self, latexCall:str, htmlPart:str):
-        self.latexCall = latexCall
+    MULTI_LINE_REGEX = r"\{([^}{]+)\}"
+    MULTI_LINE_PART_REGEX = r"\{([^}{\n]+)\}"
+    SINGLE_LINE_REGEX = r"\{([^}{\n]+)\}"
+    def __init__(self, latexCall:str, htmlPart:str, translator:str|None = None):
+        self.latexCall = latexCall.replace("\\","\\\\")
         self.htmlPart = htmlPart
-        self.regexFindS = latexCall + self.SINGLE_LINE_REGEX + self.SINGLE_LINE_REGEX
-        self.regexFindM = latexCall + self.SINGLE_LINE_REGEX + self.MULTI_LINE_REGEX
+        self.translator = translator
+        self.regexFindS = self.latexCall + self.SINGLE_LINE_REGEX + self.SINGLE_LINE_REGEX
+        self.regexFindM = self.latexCall + self.SINGLE_LINE_REGEX + self.MULTI_LINE_REGEX
     
-    def parse(self, text: str) -> str:
-        text = re.sub(self.regexFindS, self.htmlPart, text)
+    def findConfig(self, path:str) -> dict[str, str]:
+        path = os.path.abspath(path)
+        configPath = os.path.join(path,"config.yaml")
+        if os.path.exists(configPath):
+            return load_config_colors(self.translator, configPath)
+        prevPath = os.path.split(path)[0]
+        if prevPath and prevPath != path:
+            return self.findConfig(prevPath)
+        return {}
+    
+    def parse(self, text: str, path: str) -> str:
+        translator = self.findConfig(path)
+        #text = re.sub(self.regexFindS, self.htmlPart, text, flags=re.MULTILINE)
         for m in re.findall(self.regexFindM, text):
-            target = re.match(self.latexCall + self.MULTI_LINE_PART_REGEX, m)
-            if target is None:
-                text = text.replace(m, "")
+            try:
+                target, hit = m
+            except:
+                print("failing to unpack match:", m)
                 continue
-            htmlTmp = self.htmlPart.replace("$0", target.group(0))
-            for line in m.split("\n"):
-                line = line.strip()
-                if not line:
+            if target in translator:
+                target = translator[target]
+            htmlTmp = self.htmlPart.replace(r"\0", target)
+            hitOld = hit
+            for line in hitOld.split("\n"):
+                if not line.strip():
                     continue
-                lineNew = htmlTmp.replace("$1", line)
-                text = text.replace(line, lineNew)
+                lineNew = htmlTmp.replace(r"\1", line).strip()
+                hit = hit.replace(line, lineNew,1)
+            text = text.replace(hitOld, hit)
+        text = re.sub(self.regexFindM, r"\2", text, flags=re.MULTILINE)
         return text
 
 latexFormat:list[Formatter] = [
-    Formatter("\\textcolor", "<p style=\"color: $0;\">$1</p>"),
+    Formatter(r"\textcolor", r"<p style=\"color: \0 ;\">\1</p>", translator="texColors"),
 ]
 
 def tex_format_to_html_format(path_in: str, path_out: str) -> bool:
@@ -83,7 +102,7 @@ def tex_format_to_html_format(path_in: str, path_out: str) -> bool:
         return False
     text = open(path_in, "r").read()
     for formatter in latexFormat:
-        text = formatter.parse(text)
+        text = formatter.parse(text, path_in)
     with open(path_out, "w") as f:
         f.write(text)
     return True
