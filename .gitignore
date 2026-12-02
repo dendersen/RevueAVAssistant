@@ -132,3 +132,7 @@ dmypy.json
 
 # test directories
 test_*/
+
+#revues
+revue_*/
+!revue_template/

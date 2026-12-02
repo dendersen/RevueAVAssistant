@@ -53,7 +53,16 @@ def run_operation(operation:str, project:str):
     for func, Outdir in operations[operation]: #get operation list
         inputs = os.listdir(inputDir)
         outputDir = os.path.join(srcDir, Outdir)
-        
+        if not os.path.exists(inputDir):
+            logging.error(f"Input directory {inputDir} does not exist.")
+            return
+        if os.path.exists(outputDir):
+            oldOut = outputDir + "_old"
+            logging.info(f"Output directory {outputDir} exists. Moving to {oldOut}.")
+            if os.path.exists(oldOut):
+                logging.warning(f"Old output directory {oldOut} already exists. It is removed.")
+                shutil.rmtree(oldOut)
+            os.rename(outputDir, oldOut)
         for input_file in inputs: #perform operation for each file/directory in input dir
             input_path = os.path.join(inputDir, input_file)
             os.makedirs(outputDir, exist_ok=True)

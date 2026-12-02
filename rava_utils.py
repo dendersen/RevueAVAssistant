@@ -35,12 +35,19 @@ def remove_consecutive_blanks(l:list[str]) -> list[str]:
 
     return res
 
+ColorPrintErrorSent = False
+
 def load_config_colors(name:str | None,path: str) -> dict[str, str]:
+    global ColorPrintErrorSent
     if name is None:
         return {}
     with open(path) as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
-    return config.get(name, {})
+    colors = config.get(name, {})
+    if not colors and not ColorPrintErrorSent:
+        print(f"\n\033[91mNo entry {name} found in {path}, add it if needed.\033[0m\n")
+        ColorPrintErrorSent = True
+    return colors
 
 class Formatter:
     MULTI_LINE_REGEX = r"\{([^}{]+)\}"
@@ -86,7 +93,7 @@ class Formatter:
         return text
 
 latexFormat:list[Formatter] = [
-    Formatter(r"\textcolor", r"<p style=\"color: \0 ;\">\1</p>", translator="texColors"),
+    Formatter(r"\textcolor", r'<div style="display: inline; color: \0 ;">\1</div>', translator="texColors"),
 ]
 
 def tex_format_to_html_format(path_in: str, path_out: str) -> bool:
@@ -101,13 +108,16 @@ def tex_format_to_html_format(path_in: str, path_out: str) -> bool:
     if not os.path.isfile(path_in):
         return False
     text = open(path_in, "r").read()
+    text = re.sub(r'^(\s*)"(.*)"(\s*)((\\n)|\n+)', r'\1\2\3\4', text, flags=re.MULTILINE)
     for formatter in latexFormat:
         text = formatter.parse(text, path_in)
+    text = text.replace("\r\n", "\\n\r\n")
+    text = text.replace("\n", "\\n\n")
     with open(path_out, "w") as f:
         f.write(text)
     return True
 
-lyricStarters = ["obeylines","center","omkv","vers"]
+lyricStarters = ["obeylines","center","omkv","vers","rap","bro","cstykke"]
 
 def preprocess_tex_format(path_in: str, path_out: str) -> bool:
     return preprocess_tex(path_in, path_out, keepTags=True)
@@ -122,7 +132,16 @@ def preprocess_tex(path_in: str, path_out: str, keepTags:bool = False) -> bool:
     """
     # Read the tex file.
     with open(path_in, "r") as f:
-        tex_lines: np.ndarray = np.array(f.readlines())
+        tex_lines_raw = f.readlines()
+
+    tex_lines_list:list[str] = []
+    for line in tex_lines_raw:
+        line = line.strip()
+        if line.startswith("%"):
+            continue
+        tex_lines_list.append(line)
+
+    tex_lines = np.array(tex_lines_list)
 
     # Take everything between the \begin{obeylines} and \end{obeylines}.
     begin_obeylines:list[int] = []
@@ -138,10 +157,15 @@ def preprocess_tex(path_in: str, path_out: str, keepTags:bool = False) -> bool:
     np_begin_obeylines = np.array(begin_obeylines)
     np_end_obeylines = np.array(end_obeylines)
 
+
     # Assert that we have the same number of \begin{obeylines} and \end{obeylines}.
-    assert len(np_begin_obeylines) == len(
-        np_end_obeylines
-    ), f"Number of \\begin{{obeylines}} and \\end{{obeylines}} do not match in {path_in}."
+    assert len(np_begin_obeylines) == len(np_end_obeylines), \
+        f"Number of \\begin{{obeylines}} and \\end{{obeylines}} do not match in {path_in}."
+    
+    if len(np_begin_obeylines) == 0 and not path_in.endswith(".tex"):
+        np_begin_obeylines = np.array([0])
+        np_end_obeylines = np.array([len(tex_lines) - 1])
+    
     if len(np_begin_obeylines) == 0:
         return False
 
@@ -157,9 +181,10 @@ def preprocess_tex(path_in: str, path_out: str, keepTags:bool = False) -> bool:
             for i in range(len(lines)):
                 # lines[i] = sub(r"\vspace\{[0-9](.?[0-9]?){2}\}", "", lines[i])
                 # lines[i] = sub(r"\vspace{.*?}", "", lines[i])
-                lines[i] = sub(r"(-\ )?\\[a-zA-Z]*\{[a-zA-Z0-9.,\ ]*\}(:\ )?", "", lines[i])
+                lines[i] = sub(r"(-\ )?\\[a-zA-Z]*\{[a-zA-Z0-9.,\ :]*\}(:\ )?", "", lines[i])
                 if lines[i].count("{") != lines[i].count("}"):
                     lines[i] = lines[i].replace("{","").replace("}","")
+                lines[i] = re.sub(r'^(\s*)"(.*)"(\s*)((\\n)|\n+)', r'\1\2\3\4', lines[i])
 
         lines = [
             x
