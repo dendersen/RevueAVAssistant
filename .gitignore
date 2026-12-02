@@ -136,3 +136,6 @@ test_*/
 #revues
 revue_*/
 !revue_template/
+
+# personal settings
+mem.settings

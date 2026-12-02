@@ -93,7 +93,9 @@ class Formatter:
         return text
 
 latexFormat:list[Formatter] = [
-    Formatter(r"\textcolor", r'<div style="display: inline; color: \0 ;">\1</div>', translator="texColors"),
+    Formatter(r"\textcolor", r'<div style="color: \0 ;">\1</div>', translator="texColors"), # colors (:
+    # Formatter(r"\textbf", r'<div style="font-weight: bold;">\1</div>'), # bold text ):
+    # Formatter(r"\textit", r'<div style="font-style: italic;">\1</div>'), # italic text ):
 ]
 
 def tex_format_to_html_format(path_in: str, path_out: str) -> bool:
@@ -164,7 +166,7 @@ def preprocess_tex(path_in: str, path_out: str, keepTags:bool = False) -> bool:
     
     if len(np_begin_obeylines) == 0 and not path_in.endswith(".tex"):
         np_begin_obeylines = np.array([0])
-        np_end_obeylines = np.array([len(tex_lines) - 1])
+        np_end_obeylines = np.array([len(tex_lines)])
     
     if len(np_begin_obeylines) == 0:
         return False
@@ -181,11 +183,11 @@ def preprocess_tex(path_in: str, path_out: str, keepTags:bool = False) -> bool:
             for i in range(len(lines)):
                 # lines[i] = sub(r"\vspace\{[0-9](.?[0-9]?){2}\}", "", lines[i])
                 # lines[i] = sub(r"\vspace{.*?}", "", lines[i])
-                lines[i] = sub(r"(-\ )?\\[a-zA-Z]*\{[a-zA-Z0-9.,\ :]*\}(:\ )?", "", lines[i])
+                lines[i] = lines[i].replace(r"$\ $\\", "\n")
+                lines[i] = sub(r"(-\ )?\\[a-zA-Z]*\{.*\}(:\ )?", "", lines[i])
                 if lines[i].count("{") != lines[i].count("}"):
                     lines[i] = lines[i].replace("{","").replace("}","")
                 lines[i] = re.sub(r'^(\s*)"(.*)"(\s*)((\\n)|\n+)', r'\1\2\3\4', lines[i])
-
         lines = [
             x
             for x in lines
